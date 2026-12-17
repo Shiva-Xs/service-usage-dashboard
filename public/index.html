@@ -1,0 +1,335 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="description" content="Review error rates, latency and daily cost across eight services and compare two weeks of operations.">
+<title>Service usage</title>
+<style>
+:root {
+  --ink: #111c27; --muted: #4e5d69; --line: #c8d0d5; --edge: #78828a;
+  --paper: #e1e6e9; --sheet: #fafbfa; --shade: #eef1f2;
+  --accent: #971348; --wash: #faedf1; --focus: #801142;
+  --sans: system-ui, sans-serif;
+  --mono: ui-monospace, "SFMono-Regular", Consolas, monospace;
+}
+* { box-sizing: border-box }
+html, body { overflow-x: clip }
+body { margin: 0; color: var(--ink); background: var(--paper); font: 16px/1.4 var(--sans); font-variant-numeric: tabular-nums }
+main { max-width: 1248px; margin: 24px auto; padding: 32px 48px 24px; background: var(--sheet) }
+h1, h2, p { margin: 0 }
+h1, h2 { min-width: 0; overflow-wrap: break-word; text-wrap: balance; line-height: 1.1; font-weight: 600 }
+h1 { font-size: 36px; letter-spacing: -.04em }
+h2 { font-size: 20px; letter-spacing: -.02em }
+header, form, label, summary, .reading, #alerts p { display: flex; align-items: center; flex-wrap: wrap; gap: 12px }
+header { justify-content: space-between; border-bottom: 2px solid; padding-bottom: 16px }
+#scope { color: var(--muted); font-size: 15px; margin-top: 4px }
+#range { font: 22px/1.3 var(--sans) }
+.dates { text-align: right }
+#prior, #coverage, small, #weeks, details, .muted, label { font-size: 14px; color: var(--muted) }
+#metrics { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); padding: 24px 0 }
+section + section { border-left: 1px solid var(--line); padding-left: 32px }
+section h2 { font-size: 16px; letter-spacing: normal }
+.reading { margin: 8px 0 4px; align-items: baseline; gap: 8px 16px }
+strong { font-size: 40px; line-height: 1.1; letter-spacing: -.04em; font-weight: 550 }
+.reading span { font-size: 15px }
+.numeric { font-family: var(--mono) }
+small { display: block; margin: 4px 8px 0 0; font-size: 13px }
+aside { padding: 16px 0; border-block: 1px solid var(--line); display: flex; align-items: center; gap: 12px 32px }
+#weeks { margin-top: 4px }
+#alerts { font-size: 16px }
+#alerts b { font: 600 16px var(--sans) }
+aside.flagged { border-color: var(--accent) }
+.flagged h2, .flagged b, td.worse { color: var(--accent); font-weight: 600 }
+#alerts span + span { border-left: 1px solid var(--line); padding-left: 12px }
+form { padding: 24px 0 16px }
+form h2 { margin-right: auto }
+#count { color: var(--muted); font-size: 16px; font-weight: 400 }
+label { gap: 8px; flex-wrap: nowrap }
+input, button, select { font: 14px var(--sans); min-width: 0; color: var(--ink); background: var(--sheet); border: 1px solid var(--edge); border-radius: 2px; height: 36px; padding: 0 8px }
+#search { width: 184px }
+input::placeholder { color: var(--muted) }
+button, select, summary { cursor: pointer }
+button { padding: 0 20px; color: var(--sheet); background: var(--ink); border-color: var(--ink); font-weight: 600 }
+:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px }
+:disabled { opacity: .55; cursor: not-allowed }
+button:active { transform: translateY(1px) }
+#message:not(:empty) { margin-bottom: 16px; color: var(--accent) }
+table { width: 100%; border-collapse: collapse; text-align: right; font-size: 14px }
+th, td { padding: 12px 8px; border-bottom: 1px solid var(--line); white-space: nowrap }
+th { font: 500 14px var(--sans); border-bottom-color: var(--ink); background: var(--shade) }
+:is(th,td):first-child, :is(th,td):nth-child(2) { text-align: left }
+td:first-child { font: 600 15px var(--sans) }
+td:nth-child(2), td:last-child { color: var(--muted); font: 14px var(--sans) }
+tr.flagged { background: var(--wash) }
+details { margin-top: 16px }
+summary { list-style: none; gap: 4px 16px; width: fit-content }
+summary::-webkit-details-marker { display: none }
+summary b { color: var(--ink) }
+a, summary span:last-child { color: var(--ink); text-decoration: underline; text-underline-offset: 3px }
+details[open] summary span:last-child { display: none }
+li { margin: 8px 0 }
+@media (hover: hover) {
+  input:hover, select:hover { border-color: var(--ink) }
+  button:hover { background: var(--muted) }
+  tbody tr:not(.flagged):hover { background: var(--shade) }
+  summary:hover span:last-child, a:hover { color: var(--accent) }
+}
+@media (max-width: 1248px) {
+  main { margin: 0; padding: 24px }
+  section + section { padding-left: 20px }
+  strong { font-size: 32px }
+}
+@media (max-width: 1020px) {
+  form h2 { width: 100% }
+  aside { align-items: start; flex-direction: column }
+  form { gap: 8px }
+  th, td { padding: 12px 4px }
+}
+@media (max-width: 900px) {
+  main { padding: 20px 16px }
+  h1 { font-size: 28px }
+  #range { font-size: 18px }
+  #metrics { display: block; padding: 0 }
+  section { display: grid; grid-template-columns: 1fr auto; align-items: baseline; padding: 12px 0 }
+  section + section { border-top: 1px solid var(--line); border-left: none; padding-left: 0 }
+  .reading { justify-content: end; margin: 0 }
+  strong { font-size: 24px }
+  .muted { grid-column: 1 / -1; text-align: right; margin-right: 0 }
+  form { display: grid; grid-template-columns: repeat(2, minmax(0,1fr)) }
+  form h2, button { grid-column: 1 / -1 }
+  label { display: grid; gap: 4px }
+  input, button, select, #search { width: 100%; font-size: 16px; height: 40px }
+  table, tbody { display: block }
+  thead { position: absolute; clip-path: inset(50%); width: 1px; height: 1px; overflow: clip }
+  tr { display: grid; grid-template-columns: 1fr 1fr; padding: 12px 8px; border-top: 1px solid var(--line); gap: 12px }
+  td { border: none; padding: 0; font-size: 15px; white-space: normal }
+  td:nth-child(2) { text-align: right }
+  td:nth-child(odd) { text-align: left }
+  td:nth-child(n+3)::before { content: attr(data-label); display: block; font: 14px var(--sans); color: var(--muted) }
+  td[colspan] { grid-column: 1 / -1 }
+}
+@media (max-width: 600px) {
+  .dates { text-align: left }
+  #alerts p { display: grid; gap: 4px }
+  #alerts span + span { padding: 0; border: none }
+  .reading { display: grid; text-align: right; gap: 4px }
+  .reading span { font-size: 14px }
+  section h2 { align-self: center }
+}
+</style>
+<main>
+  <header>
+    <div><h1>Service usage</h1><p id="scope"></p></div>
+    <div class="dates"><p id="range"></p><p id="prior"></p><p id="coverage"></p></div>
+  </header>
+  <noscript>Enable JavaScript to compare periods, or view the <a href="/api/usage">usage data</a>.</noscript>
+  <div id="metrics"></div>
+  <aside id="attention">
+    <div><h2>Needs attention</h2><p id="weeks"></p></div>
+    <div id="alerts"></div>
+  </aside>
+  <form id="filters">
+    <h2>Services <span id="count"></span></h2>
+    <input type="search" id="search" aria-label="Search table" placeholder="Service or region">
+    <select id="service" aria-label="Service"><option value="">All services</option></select>
+    <label>From<input type="date" id="from" required></label>
+    <label>To<input type="date" id="to" required></label>
+    <button>Apply</button>
+  </form>
+  <p id="message" role="status">Loading service data…</p>
+  <table aria-label="Usage by service">
+    <thead><tr><th>Service</th><th>Region</th><th>Requests</th><th>Errors</th><th>Error rate</th>
+      <th>Median daily p95</th><th>Cost / day</th><th>Coverage</th></tr></thead>
+    <tbody id="rows"></tbody>
+  </table>
+  <details>
+    <summary><b>Data notes</b><span id="notes"></span><span>View issues</span></summary>
+    <ul id="issues"></ul>
+    <a href="/api/issues">View issues as JSON</a>
+  </details>
+</main>
+<script>
+const byId = id => document.getElementById(id)
+const labels = { errorRate: 'Error rate', p95: 'Median daily p95', dailyCost: 'Cost / day' }
+const counts = { errorRate: 'days', p95: 'p95Days', dailyCost: 'costDays' }
+const number = n => n.toLocaleString('en-US')
+const percent = n => (n * 100).toFixed(2) + '%'
+const date = value => new Date(value).toLocaleDateString('en-GB', {
+  timeZone: 'UTC', day: 'numeric', month: 'short'
+})
+const range = (a, b) => date(a) + ' to ' + date(b)
+let current
+let flagged = new Map()
+let gaps = []
+
+function add(parent, tag, text = '') {
+  const element = document.createElement(tag)
+  element.textContent = text
+  parent.append(element)
+  return element
+}
+
+async function get(path) {
+  const response = await fetch(path)
+  const data = await response.json()
+  if (!response.ok) throw new Error(data.error)
+  return data
+}
+
+function value(key, n) {
+  if (n === null) return 'Unavailable'
+  if (key === 'errorRate') return percent(n)
+  if (key === 'p95') return number(n) + ' ms'
+  return '$' + n.toFixed(2)
+}
+
+function showCoverage(prior) {
+  const notes = []
+  for (const period of [current, prior]) {
+    if (!period) continue
+    const label = (period === current ? 'current' : 'prior') + (period.days === 7 ? ' week' : ' period')
+    for (const item of period.breakdown) {
+      const note = (what, days) => notes.push(`${item.service} ${what} (${days} of ${period.days} days in the ${label})`)
+      if (item.days < period.days) {
+        const dates = gaps.filter(g => g.service === item.service && g.date >= period.from && g.date <= period.to)
+        note('missing ' + dates.map(g => date(g.date)).join(', '), item.days)
+      }
+      if (item.p95Days < item.days) note('p95', item.p95Days)
+      if (item.costDays < item.days) note('cost', item.costDays)
+    }
+  }
+  byId('coverage').textContent = notes.join('. ')
+}
+
+function change(key, prior) {
+  const a = current[key], b = prior[key]
+  if (a === null || b === null) return 'insufficient data'
+  if (key === 'p95' && [current, prior].some(period =>
+    period.breakdown.some(item => item.p95Days * 7 < period.days * 5))) return 'insufficient data'
+  if (key === 'errorRate') return (a > b ? '+' : '') + ((a - b) * 100).toFixed(2) + ' pp'
+  if (b === 0) return a === 0 ? 'unchanged' : 'up from zero'
+  return (a > b ? '+' : '') + ((a / b - 1) * 100).toFixed(1) + '%'
+}
+
+function showMetrics(prior) {
+  byId('scope').textContent = byId('service').value || 'All ' + current.breakdown.length + ' services'
+  byId('range').textContent = range(current.from, current.to) + ' ' + current.to.slice(0, 4)
+  byId('prior').textContent = prior ? 'Compared with ' + range(prior.from, prior.to) : ''
+  showCoverage(prior)
+  byId('metrics').replaceChildren()
+  for (const key of Object.keys(labels)) {
+    const box = add(byId('metrics'), 'section')
+    add(box, 'h2', labels[key])
+    const line = add(box, 'div')
+    line.className = 'reading'
+    add(line, 'strong', value(key, current[key]))
+    if (prior) {
+      const delta = add(line, 'span', change(key, prior))
+      if (/\d/.test(delta.textContent)) delta.className = 'numeric'
+    }
+    const note = prior ? 'Previously ' + value(key, prior[key]) : 'no earlier data'
+    add(box, 'p', note).className = 'muted'
+  }
+}
+
+function showAlerts(week) {
+  const alerts = byId('alerts')
+  alerts.replaceChildren()
+  flagged = new Map(week?.alerts.map(item => [item.service, item.reasons]))
+  byId('attention').classList.toggle('flagged', flagged.size > 0)
+  byId('weeks').textContent = week
+    ? range(week.from, week.to) + ' vs ' + range(week.previousFrom, week.previousTo)
+    : 'Need two full weeks of history'
+  if (!week) return
+  if (!week.alerts.length) alerts.textContent = 'No services flagged.'
+  for (const { service, reasons, now, previous } of week.alerts) {
+    const text = reasons.map(key => {
+      const ratio = previous[key] ? (now[key] / previous[key]).toFixed(1) + '×' : 'from zero'
+      const before = key === 'p95' ? number(previous[key]) : percent(previous[key])
+      return `${labels[key]} ${before} → ${value(key, now[key])} (${ratio})`
+    })
+    const line = add(alerts, 'p')
+    add(line, 'b', service)
+    for (const reason of text) add(line, 'span', reason)
+  }
+}
+
+function showTable() {
+  if (!current) return
+  const headings = document.querySelectorAll('th')
+  const query = byId('search').value.trim().toLowerCase()
+  const body = byId('rows')
+  body.replaceChildren()
+  const sorted = [...current.breakdown].sort((a, b) =>
+    flagged.has(b.service) - flagged.has(a.service) || a.service.localeCompare(b.service))
+  for (const item of sorted) {
+    if (!(item.service + ' ' + (item.region || '')).toLowerCase().includes(query)) continue
+    const row = add(body, 'tr')
+    const reasons = flagged.get(item.service)
+    if (reasons) row.className = 'flagged'
+    add(row, 'td', item.service).className = reasons ? 'worse' : ''
+    add(row, 'td', item.region || 'N/A')
+    for (const key of ['requests', 'errors']) {
+      const cell = add(row, 'td', item.days ? number(item[key]) : 'N/A')
+      if (item.days) cell.className = 'numeric'
+    }
+    for (const key of Object.keys(labels)) {
+      const cell = add(row, 'td', value(key, item[key]))
+      if (item[key] !== null) cell.classList.add('numeric')
+      if (reasons?.includes(key)) cell.classList.add('worse')
+      const days = item[counts[key]]
+      if (days < item.days) add(cell, 'small', days + ' of ' + current.days + ' days')
+    }
+    add(row, 'td', item.days + ' of ' + current.days + ' days')
+    for (const cell of row.cells) cell.dataset.label = headings[cell.cellIndex].textContent
+  }
+  byId('count').textContent = body.children.length
+  if (!body.children.length) add(add(body, 'tr'), 'td', 'No matches. Try a different service or region.').colSpan = 8
+}
+
+async function update(query = '') {
+  const data = await get('/api/summary' + query)
+  byId('service').value = new URLSearchParams(query).get('service') || ''
+  current = data.current
+  for (const id of ['from', 'to']) {
+    const input = byId(id)
+    input.min = data.first
+    input.max = data.last
+    input.value = current[id]
+  }
+  byId('message').textContent = ''
+  showMetrics(data.previous)
+  showAlerts(data.attention)
+  showTable()
+}
+
+async function start() {
+  const [services, issues] = await Promise.all([get('/api/services'), get('/api/issues')])
+  gaps = issues.filter(issue => issue.action === 'gap')
+  for (const service of services) add(byId('service'), 'option', service)
+  const count = action => issues.filter(issue => issue.action === action).length
+  byId('notes').textContent = count('cleaned') + ' rows cleaned, ' +
+    count('dropped') + ' dropped, ' + count('gap') + ' gap'
+  for (const issue of issues) {
+    const source = issue.row ? 'Row ' + issue.row + ', ' : ''
+    add(byId('issues'), 'li', source + issue.date + ', ' + issue.service + ', ' +
+      issue.action + '. ' + issue.reason)
+  }
+  await update(location.search).catch(showError)
+  byId('search').oninput = showTable
+  byId('filters').onsubmit = event => {
+    event.preventDefault()
+    const params = new URLSearchParams()
+    for (const id of ['service', 'from', 'to']) params.set(id, byId(id).value)
+    byId('search').value = ''
+    update('?' + params).then(() => history.replaceState(null, '', '?' + params)).catch(showError)
+  }
+}
+
+function showError(error) {
+  byId('message').textContent = error.message + '. Check the dates or reload to try again.'
+}
+
+start().catch(showError)
+</script>
+</html>
